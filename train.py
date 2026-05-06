@@ -4,42 +4,12 @@ import torch
 import torch.nn as nn
 import torch.optim as optim
 from torch.utils.data import Dataset, DataLoader, random_split
-from torchvision import models, transforms
+from torchvision import transforms
 from PIL import Image
 from tqdm import tqdm
 import numpy as np
 import gc
-
-
-# --- 1. MODEL ARCHITECTURE (Same as before) ---
-class Connect4VisionModel(nn.Module):
-    def __init__(self, num_classes=7):
-        super(Connect4VisionModel, self).__init__()
-        resnet = models.resnet18(weights=models.ResNet18_Weights.DEFAULT)
-        self.backbone = nn.Sequential(*list(resnet.children())[:-2])
-        self.embedding_dim = 512
-        encoder_layer = nn.TransformerEncoderLayer(
-            d_model=self.embedding_dim, nhead=8, dim_feedforward=2048,
-            dropout=0.2, activation='gelu', batch_first=True
-        )
-        self.transformer = nn.TransformerEncoder(encoder_layer, num_layers=6)
-        self.classifier = nn.Sequential(
-            nn.AdaptiveAvgPool2d((1, 1)),
-            nn.Flatten(),
-            nn.Linear(self.embedding_dim, 512),
-            nn.LayerNorm(512),
-            nn.ReLU(),
-            nn.Dropout(0.4),
-            nn.Linear(512, num_classes)
-        )
-
-    def forward(self, x):
-        features = self.backbone(x)
-        b, c, h, w = features.shape
-        x_trans = features.view(b, c, h * w).permute(0, 2, 1)
-        x_trans = self.transformer(x_trans)
-        x_trans = x_trans.permute(0, 2, 1).view(b, c, h, w)
-        return self.classifier(x_trans)
+from utils import Connect4VisionModel
 
 
 # --- 2. DATASET ---
@@ -123,10 +93,20 @@ if __name__ == "__main__":
 
         # Load most recent progress
         if os.path.exists(HARD_MODEL):
-            model.load_state_dict(torch.load(HARD_MODEL, map_location=device))
+            try:
+                checkpoint = torch.load(HARD_MODEL, map_location=device, weights_only=False)
+            except TypeError:
+                checkpoint = torch.load(HARD_MODEL, map_location=device)
+
+            model.load_state_dict(checkpoint)
             print("Resuming from hardened weights.")
         elif os.path.exists(STRAT_MODEL):
-            model.load_state_dict(torch.load(STRAT_MODEL, map_location=device))
+            try:
+                checkpoint = torch.load(STRAT_MODEL, map_location=device, weights_only=False)
+            except TypeError:
+                checkpoint = torch.load(STRAT_MODEL, map_location=device)
+
+            model.load_state_dict(checkpoint)
 
         optimizer = optim.AdamW(model.parameters(), lr=1e-5, weight_decay=0.01)
         criterion = nn.CrossEntropyLoss()

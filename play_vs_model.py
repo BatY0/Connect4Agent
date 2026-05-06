@@ -2,6 +2,7 @@ import torch
 import numpy as np
 import cv2
 import os
+import argparse
 from torchvision import transforms
 from PIL import Image
 
@@ -11,7 +12,8 @@ from engine import Connect4Engine
 from renderer import render_board
 
 # --- CONFIGURATION ---
-MODEL_PATH = "models/best_connect4_model_hardened.pth"
+DEFAULT_RL_MODEL_PATH = "models/best_connect4_model_rl_solver.pth"
+DEFAULT_HARDENED_MODEL_PATH = "models/best_connect4_model_hardened.pth"
 DEVICE = torch.device("cuda" if torch.cuda.is_available() else "cpu")
 WINDOW_NAME = "Connect 4: Grandmaster Vision (Pure AI)"
 DISPLAY_SIZE = 600
@@ -28,20 +30,31 @@ def mouse_callback(event, x, y, flags, param):
             clicked_column = int(col)
 
 
-# --- MODEL SETUP ---
-model = Connect4VisionModel().to(DEVICE)
-if os.path.exists(MODEL_PATH):
+def resolve_model_path(user_path=None):
+    if user_path:
+        return user_path
+    if os.path.exists(DEFAULT_RL_MODEL_PATH):
+        return DEFAULT_RL_MODEL_PATH
+    return DEFAULT_HARDENED_MODEL_PATH
+
+
+def load_model(model_path):
+    model = Connect4VisionModel().to(DEVICE)
+    if not os.path.exists(model_path):
+        raise FileNotFoundError(f"{model_path} not found. Please train the model first.")
     try:
-        model.load_state_dict(torch.load(MODEL_PATH, map_location=DEVICE))
+        try:
+            checkpoint = torch.load(model_path, map_location=DEVICE, weights_only=False)
+        except TypeError:
+            # Older PyTorch versions do not support the weights_only argument.
+            checkpoint = torch.load(model_path, map_location=DEVICE)
+        model.load_state_dict(checkpoint)
         model.eval()
-        print(f"Success: AI Model loaded from {MODEL_PATH}")
+        print(f"Success: AI Model loaded from {model_path}")
         print("Mode: PURE VISION + TEST-TIME AUGMENTATION (TTA)")
-    except Exception as e:
-        print(f"Error loading model: {e}")
-        exit()
-else:
-    print(f"Error: {MODEL_PATH} not found. Please train the model first!")
-    exit()
+        return model
+    except Exception as exc:
+        raise RuntimeError(f"Error loading model: {exc}") from exc
 
 transform = transforms.Compose([
     transforms.Resize((224, 224)),
@@ -50,7 +63,7 @@ transform = transforms.Compose([
 ])
 
 
-def play():
+def play(model):
     global clicked_column
     engine = Connect4Engine()
 
@@ -145,4 +158,15 @@ def play():
 
 
 if __name__ == "__main__":
-    play()
+    parser = argparse.ArgumentParser(description="Play Connect4 against the trained model.")
+    parser.add_argument(
+        "--model-path",
+        type=str,
+        default=None,
+        help="Checkpoint path. Defaults to RL model if available, otherwise hardened model.",
+    )
+    args = parser.parse_args()
+
+    model_path = resolve_model_path(args.model_path)
+    ai_model = load_model(model_path)
+    play(ai_model)
