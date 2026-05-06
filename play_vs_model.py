@@ -12,7 +12,7 @@ from engine import Connect4Engine
 from renderer import render_board
 
 # --- CONFIGURATION ---
-DEFAULT_RL_MODEL_PATH = "models/best_connect4_model_rl_solver.pth"
+DEFAULT_RL_MODEL_PATH = "models/best_connect4_model_hardened.pth"
 DEFAULT_HARDENED_MODEL_PATH = "models/best_connect4_model_hardened.pth"
 DEVICE = torch.device("cuda" if torch.cuda.is_available() else "cpu")
 WINDOW_NAME = "Connect 4: Grandmaster Vision (Pure AI)"
